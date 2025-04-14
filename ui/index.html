@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
   <head>
-    <title>PFC_EDU WiFi Connect</title>
+    <title>WiFi Connect</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <!-- Latest compiled and minified CSS -->
@@ -35,24 +35,18 @@
     <nav class="navbar navbar-inverse navbar-fixed-top">
       <div class="container">
         <div class="navbar-header">
-          <a class="navbar-brand"><img id="logo" height=30 src="/img/logo.svg"></img></a>
+          <a class="navbar-brand"><img id="logo" height=30 src="/img/logo.png"></img></a>
         </div>
       </div>
     </nav>
 
     <div class="container">
 
-      <div class="row reg-row">
-        <div class="col-lg-8 col-lg-offset-1">
-          <h4>Please write down this device registration code:</h4>
-          <input class="form-control" id="regcode" readonly value=""></input>
-          <p>You will need it to add your device to your account in the next step.</p>
-        </div>
-      </div>
+      
 
       <div class="row before-submit">
         <div class="col-lg-8 col-lg-offset-1">
-          <h3>Hi! Please choose your WiFi Network from the list.</h3>
+          <h3>Hi, Willkommen bei der Einrichtung - bitte waehle das Wifi-Netzwerk zum Verbinden aus der Liste.</h3>
         </div>
       </div>
 
@@ -61,28 +55,28 @@
           <form class="form form-horizontal" id='connect-form' action='/connect' method='post'>
 
             <div class="form-group">
-              <label for="ssid-select" class="control-label col-lg-4">WiFi Networks</label>
+              <label for="ssid-select" class="control-label col-lg-4">WiFi-Netzwerke</label>
               <div class="col-lg-4">
                 <select id='ssid-select' class="form-control" name='ssid'></select>
               </div>
             </div>
 
             <div class="form-group hidden" id="hidden-ssid-group">
-              <label for="hidden-ssid" class="control-label col-lg-4">Hidden WiFi Network Name</label>
+              <label for="hidden-ssid" class="control-label col-lg-4">Versteckter Netzwerkname</label>
               <div class="col-lg-4">
                 <input class="form-control" name="hidden-ssid"></input>
               </div>
             </div>
 
             <div class="form-group hidden" id="identity-group">
-              <label for="identity" class="control-label col-lg-4">WiFi Username</label>
+              <label for="identity" class="control-label col-lg-4">WiFi User</label>
               <div class="col-lg-4">
                 <input class="form-control" name="identity"></input>
               </div>
             </div>
 
             <div class="form-group hidden" id="passphrase-group">
-              <label for="passphrase" class="control-label col-lg-4">WiFi Password</label>
+              <label for="passphrase" class="control-label col-lg-4">WiFi Passwort</label>
               <div class="col-lg-4">
                 <input type='password' class="form-control" name='passphrase'></input>
               </div>
@@ -90,7 +84,7 @@
 
             <div class="form-group">
               <div class="col-lg-6 col-lg-offset-1 text-center">
-                <button type='submit' class='btn btn-success'>Connect</button>
+                <button type='submit' class='btn btn-success'>Verbinden</button>
               </div>
             </div>
           </form>
@@ -99,15 +93,15 @@
 
       <div class="row hidden" id='submit-message'>
         <div class="col-lg-8 col-lg-offset-1">
-          <h3>Applying changes...</h3>
-          <p>Your device will soon be online. If connection is unsuccessful, the Access Point will be back up in a few minutes.</p>
+          <h3>Verbindung speichern...</h3>
+          <p>Dein Gerät wird in wenigen Momenten verbunden sein. Sollte es ein Problem mit dem Verbindungsaufbau geben, ist dieses WiFi zur Konfiguration in wenigen Minuten wieder verfügbar.</p>
         </div>
       </div>
 
       <div class="row hidden" id='no-networks-message'>
         <div class="col-lg-8 col-lg-offset-1">
-          <h3>No wifi networks available</h3>
-          <p>Please ensure there is a network within range and reboot the device.</p>
+          <h3>Keine WiFi-Netzwerke gefunden.</h3>
+          <p>Stelle bitte sicher, dass WiFi-Netzwerke in der Nähe erreichbar sind und starte dieses Gerät neu.</p>
         </div>
       </div>
 
