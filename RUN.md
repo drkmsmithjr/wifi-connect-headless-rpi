@@ -1,12 +1,21 @@
-# Running wifi-conect-headless-rpi
+# Running wifi-connect-headless-rpi
 
 If you missed it, this is how you [install the application](INSTALL.md).
 
 ## Running
+
 1. To see help: `./scripts/run.sh -h`
-1. To run and exit if there is an active connection: `sudo ./scripts/run.sh`
-1. To run and delete any active connections first: `sudo ./scripts/run.sh -d`.  Be careful running this command from a headless installation.  This will disconnect the wifi on the Raspberry Pi.      
-1. Go look for the `Rpi-[hostname]` hotspot on your phone or laptop, you may have to turn OFF your wifi and turn it back on to see it.  If you pick it, the portal will pop up.
-1. Select one of the available wifis, and fill in the required security fields and click 'Connect'.
-1. The application will exit when it is successfully connected.
-1. If the user types an incorrect password, the hotspot is recreated and they can connect to it again to retry.
+2. To run and exit if there is an active connection: `sudo ./scripts/run.sh`
+3. To run and delete any active connections first: `sudo ./scripts/run.sh -d`
+
+   **Warning:** `-d` permanently deletes all saved Wi-Fi profiles. Use only if you are ready to lose the current SSH session and reconnect via the portal (or recover via the SD card).
+
+4. Look for the `Rpi-<hostname>` hotspot on your phone or laptop. You may have to turn Wi-Fi off and on again to see it. Connect to it (open network).
+5. The captive portal should appear, or open `http://192.168.42.1`.
+6. Select one of the available Wi-Fi networks, fill in the required security fields and click Connect.
+7. The application will exit when it is successfully connected.
+8. If the user types an incorrect password, the hotspot is recreated and they can connect to it again to retry.
+
+On Raspberry Pi OS Bookworm and Trixie the tool works with the default NetworkManager stack. No manual switching from dhcpcd is required.
+
+The `@reboot` crontab entry runs `run.sh` **without** `-d`, so a normal reboot does not wipe saved Wi-Fi profiles.
