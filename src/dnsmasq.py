@@ -8,16 +8,9 @@ DEFAULT_INTERFACE="wlan0" # use 'ip link show' to see list of interfaces
 
 
 def stop():
-    ps = subprocess.Popen("ps -e | grep ' dnsmasq' | cut -c 1-6", shell=True, stdout=subprocess.PIPE)
-    pid = ps.stdout.read()
-    ps.stdout.close()
-    ps.wait()
-    pid = pid.decode('utf-8')
-    pid = pid.strip()
-    if 0 < len(pid):
-        print(f"Killing dnsmasq, PID='{pid}'")
-        ps = subprocess.Popen(f"kill -9 {pid}", shell=True)
-        ps.wait()
+    # Kill every dnsmasq we started. The old cut-based PID parse was unreliable.
+    subprocess.run(['pkill', '-9', '-f', '/usr/sbin/dnsmasq'], check=False)
+    time.sleep(0.5)
 
 
 def start():
