@@ -302,15 +302,26 @@ def connect_to_AP(conn_type=None, conn_name=GENERIC_CONNECTION_NAME, \
         NetworkManager.NetworkManager.ActivateConnection(conn, dev, "/")
         print(f"Activated connection={conn_name}.")
 
-        # Wait for ADDRCONF(NETDEV_CHANGE): wlan0: link becomes ready
-        print(f'Waiting for connection to become active...')
+        # Give the interface a moment after leaving AP mode.
+        time.sleep(2)
+
+        # Wait for the device to become activated.
+        # Refresh the device each loop; the object state can otherwise stay stale.
+        print('Waiting for connection to become active...')
         loop_count = 0
-        while dev.State != NetworkManager.NM_DEVICE_STATE_ACTIVATED:
-            #print(f'dev.State={dev.State}')
+        while loop_count <= 30:
+            devices = NetworkManager.NetworkManager.GetDevices()
+            for candidate in devices:
+                if candidate.DeviceType == dtype:
+                    dev = candidate
+                    break
+            state = dev.State
+            if state == NetworkManager.NM_DEVICE_STATE_ACTIVATED:
+                break
+            if loop_count % 5 == 0:
+                print(f'  still waiting, device state={state}')
             time.sleep(1)
             loop_count += 1
-            if loop_count > 30: # only wait 30 seconds max
-                break
 
         if dev.State == NetworkManager.NM_DEVICE_STATE_ACTIVATED:
             print(f'Connection {conn_name} is live.')
