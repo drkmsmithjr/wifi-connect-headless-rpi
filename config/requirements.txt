@@ -1,1 +1,4 @@
-python-networkmanager==2.2
+# python-networkmanager is installed via apt (python3-networkmanager)
+# so we get the Debian patches for NetworkManager >= 1.34.
+# Do not pip-install this package — the PyPI 2.2 lacks the dns/loopback fixes.
+# python-networkmanager==2.2
