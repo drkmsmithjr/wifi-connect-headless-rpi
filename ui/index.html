@@ -1,113 +1,155 @@
 <!DOCTYPE html>
 <html>
   <head>
-    <title>PFC_EDU WiFi Connect</title>
+    <title>surfncircuits WiFi Connect</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <!-- Latest compiled and minified CSS -->
     <link rel="stylesheet" href="css/bootstrap.min.css">
-
-    <!-- jQuery library -->
     <script src="js/jquery.min.js"></script>
-
-    <!-- Latest compiled JavaScript -->
     <script src="js/bootstrap.min.js"></script>
-
-    <script src="/js/index.js"></script>
-    <link rel="shortcut icon" href="/img/favicon.ico">
+    <script src="/js/index.js?v=3"></script>
 
     <style>
       body {
-        padding-top: 80px;
+        padding-top: 110px;
+        background: #f4f7f9;
+        color: #16324f;
       }
-
-      #logo {
-        margin-top: -4px;
+      .brand-header {
+        background: #fff;
+        border-bottom: 1px solid #e2e8ee;
+        padding: 12px 0;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 1000;
       }
-
-      button {
-        margin-top: 7px;
+      .brand-header img {
+        height: 72px;
+        background: #fff;
+      }
+      .card-panel {
+        background: #fff;
+        border: 1px solid #e2e8ee;
+        border-radius: 10px;
+        padding: 24px 20px;
+        margin-bottom: 16px;
+        box-shadow: 0 1px 2px rgba(16, 50, 79, 0.04);
+      }
+      button.btn-success {
+        background: #0b6e99;
+        border-color: #0b6e99;
+        padding: 10px 28px;
+        font-size: 16px;
+      }
+      button.btn-success:hover {
+        background: #095a7d;
+        border-color: #095a7d;
+      }
+      #next-steps h2 {
+        margin-top: 0;
+      }
+      .step {
+        margin: 12px 0;
+        padding-left: 8px;
+      }
+      .step strong {
+        color: #0b6e99;
       }
     </style>
   </head>
 
   <body>
-    <nav class="navbar navbar-inverse navbar-fixed-top">
+    <header class="brand-header">
       <div class="container">
-        <div class="navbar-header">
-          <a class="navbar-brand"><img id="logo" height=30 src="/img/logo.svg"></img></a>
-        </div>
+        <img src="/img/surfncircuits-logo.png" alt="SURF N circuits">
       </div>
-    </nav>
+    </header>
 
     <div class="container">
 
       <div class="row reg-row">
         <div class="col-lg-8 col-lg-offset-1">
-          <h4>Please write down this device registration code:</h4>
-          <input class="form-control" id="regcode" readonly value=""></input>
-          <p>You will need it to add your device to your account in the next step.</p>
+          <div class="card-panel">
+            <h4>Please write down this device registration code:</h4>
+            <input class="form-control" id="regcode" readonly value="">
+            <p>You will need it to add your device to your account in the next step.</p>
+          </div>
         </div>
       </div>
 
       <div class="row before-submit">
         <div class="col-lg-8 col-lg-offset-1">
-          <h3>Hi! Please choose your WiFi Network from the list.</h3>
+          <div class="card-panel">
+            <h3>Connect this device to Wi-Fi</h3>
+            <p>Choose your network, enter the password, and press Connect.</p>
+
+            <form class="form form-horizontal" id="connect-form" action="/connect" method="post">
+              <div class="form-group">
+                <label for="ssid-select" class="control-label col-lg-4">Wi-Fi Networks</label>
+                <div class="col-lg-6">
+                  <select id="ssid-select" class="form-control" name="ssid"></select>
+                </div>
+              </div>
+
+              <div class="form-group hidden" id="hidden-ssid-group">
+                <label for="hidden-ssid" class="control-label col-lg-4">Hidden Wi-Fi Name</label>
+                <div class="col-lg-6">
+                  <input class="form-control" name="hidden-ssid">
+                </div>
+              </div>
+
+              <div class="form-group hidden" id="identity-group">
+                <label for="identity" class="control-label col-lg-4">Wi-Fi Username</label>
+                <div class="col-lg-6">
+                  <input class="form-control" name="identity">
+                </div>
+              </div>
+
+              <div class="form-group hidden" id="passphrase-group">
+                <label for="passphrase" class="control-label col-lg-4">Wi-Fi Password</label>
+                <div class="col-lg-6">
+                  <input type="password" class="form-control" name="passphrase">
+                </div>
+              </div>
+
+              <div class="form-group">
+                <div class="col-lg-6 col-lg-offset-4">
+                  <button type="submit" class="btn btn-success">Connect</button>
+                </div>
+              </div>
+            </form>
+          </div>
         </div>
       </div>
 
-      <div class="row before-submit">
+      <div class="row hidden" id="next-steps">
         <div class="col-lg-8 col-lg-offset-1">
-          <form class="form form-horizontal" id='connect-form' action='/connect' method='post'>
-
-            <div class="form-group">
-              <label for="ssid-select" class="control-label col-lg-4">WiFi Networks</label>
-              <div class="col-lg-4">
-                <select id='ssid-select' class="form-control" name='ssid'></select>
-              </div>
+          <div class="card-panel">
+            <h2>Connecting your device</h2>
+            <p>The Raspberry Pi is now joining <strong id="chosen-ssid">the network you selected</strong>. Here is what happens next:</p>
+            <div class="step"><strong>1.</strong> This hotspot will shut down.</div>
+            <div class="step"><strong>2.</strong> The Pi will connect to <strong id="chosen-ssid-2">the network you selected</strong> and get an address from your router.</div>
+            <div class="step"><strong>3.</strong> Once it is online, you can reach it by hostname: <code id="ssh-example">ssh pi@hostname.local</code></div>
+            <div class="step"><strong>4.</strong> If the password was wrong, the hotspot will come back in a minute or two so you can try again.</div>
+            <p style="margin-top:16px;">This hotspot will stay up for <strong id="countdown">20</strong> seconds so you can read this. Then the Pi will switch networks.</p>
+            <div class="progress" style="height:22px; margin-top:8px;">
+              <div id="countdown-bar" class="progress-bar progress-bar-info" role="progressbar" style="width:100%;">20s</div>
             </div>
-
-            <div class="form-group hidden" id="hidden-ssid-group">
-              <label for="hidden-ssid" class="control-label col-lg-4">Hidden WiFi Network Name</label>
-              <div class="col-lg-4">
-                <input class="form-control" name="hidden-ssid"></input>
-              </div>
-            </div>
-
-            <div class="form-group hidden" id="identity-group">
-              <label for="identity" class="control-label col-lg-4">WiFi Username</label>
-              <div class="col-lg-4">
-                <input class="form-control" name="identity"></input>
-              </div>
-            </div>
-
-            <div class="form-group hidden" id="passphrase-group">
-              <label for="passphrase" class="control-label col-lg-4">WiFi Password</label>
-              <div class="col-lg-4">
-                <input type='password' class="form-control" name='passphrase'></input>
-              </div>
-            </div>
-
-            <div class="form-group">
-              <div class="col-lg-6 col-lg-offset-1 text-center">
-                <button type='submit' class='btn btn-success'>Connect</button>
-              </div>
-            </div>
-          </form>
+            <p style="margin-top:16px;">
+              <button type="button" id="switch-now" class="btn btn-warning">Switch now</button>
+            </p>
+          </div>
         </div>
       </div>
 
-      <div class="row hidden" id='submit-message'>
+      <div class="row hidden" id="no-networks-message">
         <div class="col-lg-8 col-lg-offset-1">
-          <h3>Applying changes...</h3>
-          <p>Your device will soon be online. If connection is unsuccessful, the Access Point will be back up in a few minutes.</p>
-        </div>
-      </div>
-
-      <div class="row hidden" id='no-networks-message'>
-        <div class="col-lg-8 col-lg-offset-1">
-          <h3>No wifi networks available</h3>
-          <p>Please ensure there is a network within range and reboot the device.</p>
+          <div class="card-panel">
+            <h3>No Wi-Fi networks available</h3>
+            <p>Please ensure there is a network within range and reboot the device.</p>
+          </div>
         </div>
       </div>
 

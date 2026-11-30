@@ -5,6 +5,7 @@
 #  -p <HTTP server port>        Default: 80
 #  -u <UI directory to serve>   Default: "../ui"
 #  -d Delete Connections First  Default: False
+#  --debug                      Print the submitted Wi-Fi password
 #  -r Device Registration Code  Default: ""
 #  -h Show help.
 

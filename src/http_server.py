@@ -1,7 +1,8 @@
 # Our main wifi-connect application, which is based around an HTTP server.
 
-import os, getopt, sys, json, atexit
+import os, getopt, sys, json, atexit, socket, time, threading
 from http.server import HTTPServer, SimpleHTTPRequestHandler
+from socketserver import ThreadingMixIn
 from urllib.parse import parse_qs
 from io import BytesIO
 
@@ -14,6 +15,11 @@ ADDRESS = '192.168.42.1'
 PORT = 80
 UI_PATH = '../ui'
 
+# Set by the "Switch now" button so the 20s hold can end early.
+skip_wait = threading.Event()
+# Print the submitted password and extra connect details when True.
+debug_mode = False
+
 
 #------------------------------------------------------------------------------
 # called at exit
@@ -24,9 +30,9 @@ def cleanup():
 
 
 #------------------------------------------------------------------------------
-# A custom http server class in which we can set the default path it serves
-# when it gets a GET request.
-class MyHTTPServer(HTTPServer):
+# Threaded so the skip button can be handled while /connect is waiting.
+class MyHTTPServer(ThreadingMixIn, HTTPServer):
+    daemon_threads = True
     def __init__(self, base_path, server_address, RequestHandlerClass):
         self.base_path = base_path
         HTTPServer.__init__(self, server_address, RequestHandlerClass)
@@ -69,6 +75,25 @@ def RequestHandlerClassFactory(address, ssids, rcode):
                 print(f'redirecting to {new_path}')
                 self.send_header('Location', new_path)
                 self.end_headers()
+
+            # Skip the 20 second hold and switch networks now.
+            if '/skip' == self.path:
+                skip_wait.set()
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'OK\n')
+                print('Skip requested; ending hotspot hold early.')
+                return
+
+            # Handle a REST API request to return the device hostname
+            if '/hostname' == self.path:
+                self.send_response(200)
+                self.end_headers()
+                response = BytesIO()
+                response.write(socket.gethostname().encode('utf-8'))
+                print(f'GET {self.path} returning: {response.getvalue()}')
+                self.wfile.write(response.getvalue())
+                return
 
             # Handle a REST API request to return the device registration code
             if '/regcode' == self.path:
@@ -144,6 +169,9 @@ def RequestHandlerClassFactory(address, ssids, rcode):
             if FORM_PASSWORD in fields: 
                 password = fields[FORM_PASSWORD][0] 
 
+            if debug_mode:
+                print(f'DEBUG connect request ssid={ssid!r} password={password!r} username={username!r}') 
+
             # Look up the ssid in the list we sent, to find out its security
             # type for the new connection we have to make
             conn_type = netman.CONN_TYPE_SEC_NONE # Open, no auth AP
@@ -162,6 +190,17 @@ def RequestHandlerClassFactory(address, ssids, rcode):
                         conn_type = netman.CONN_TYPE_SEC_PASSWORD
                     break
 
+            # Reply immediately so the page can show the countdown.
+            # Keep the hotspot up for up to 20 seconds (or until /skip).
+            response.write(b'OK\n')
+            self.wfile.write(response.getvalue())
+            skip_wait.clear()
+            print('Holding hotspot for up to 20 seconds (or until Switch now)...')
+            for _ in range(20):
+                if skip_wait.wait(1):
+                    print('Switch now pressed.')
+                    break
+
             # Stop the hotspot
             netman.stop_hotspot()
 
@@ -169,16 +208,11 @@ def RequestHandlerClassFactory(address, ssids, rcode):
             success = netman.connect_to_AP(conn_type=conn_type, ssid=ssid, \
                     username=username, password=password)
 
-            if success:
-                response.write(b'OK\n')
-            else:
-                response.write(b'ERROR\n')
-            self.wfile.write(response.getvalue())
-
             # Handle success or failure of the new connection
             if success:
-                print(f'Connected!  Exiting app.')
-                sys.exit()
+                print('Connected!  Exiting app.')
+                # sys.exit() only ends this request thread. Exit the process.
+                os._exit(0)
             else:
                 print(f'Connection failed, restarting the hotspot.')
 
@@ -272,10 +306,11 @@ f'  -p <HTTP server port>        Default: {port} \n'\
 f'  -u <UI directory to serve>   Default: "{ui_path}" \n'\
 f'  -d Delete Connections First  Default: {delete_connections} \n'\
 f'  -r Device Registration Code  Default: "" \n'\
+f'  --debug                      Print submitted Wi-Fi password and extra connect logs \n'\
 f'  -h Show help.\n'
 
     try:
-        opts, args = getopt.getopt(sys.argv[1:], "a:p:u:r:dh")
+        opts, args = getopt.getopt(sys.argv[1:], "a:p:u:r:dh", ["debug"])
     except getopt.GetoptError:
         print(usage)
         sys.exit(2)
@@ -287,6 +322,9 @@ f'  -h Show help.\n'
 
         elif opt in ("-d"):
            delete_connections = True
+
+        elif opt in ("--debug"):
+           debug_mode = True
 
         elif opt in ("-r"):
             rcode = arg
@@ -305,6 +343,7 @@ f'  -h Show help.\n'
     print(f'UI path={ui_path}')
     print(f'Device registration code={rcode}')
     print(f'Delete Connections={delete_connections}')
+    print(f'Debug={debug_mode}')
     main(address, port, ui_path, rcode, delete_connections)
 
 
