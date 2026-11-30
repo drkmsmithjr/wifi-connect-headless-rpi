@@ -1,158 +1,186 @@
 #!/usr/bin/env bash
 
-echo "This script is will install NetworkManager on a headless (wifi) connected >"
-echo "It verifies NetworkManager is installed."
-echo "If not, installs it (and in the process disables the dhcpcd service)"
-echo " This script will work with raspbian 11 (bullseye) version"
+# Install wifi-connect-headless-rpi on modern Raspberry Pi OS
+# Supports Bullseye (11), Bookworm (12), Trixie (13) and later.
+# On Bookworm+ NetworkManager is already the default networking stack.
 
-check_os_version () {
+set -e
+
+echo "wifi-connect-headless-rpi installer"
+echo "Supports Raspberry Pi OS Bullseye / Bookworm / Trixie (and later)."
+
+# ---------------------------------------------------------------------------
+check_os() {
     if [[ "$OSTYPE" != "linux"* ]]; then
         echo "ERROR: This application only runs on Linux."
         exit 1
     fi
 
-    local _version=""
     if [ -f /etc/os-release ]; then
-        _version=$(grep -oP 'VERSION="\K[^"]+' /etc/os-release)
-    fi
-    if [ "$_version" != "11 (bullseye)" ]; then
-        echo "ERROR: Distribution not based on Raspbian 11 (bullyeye)."
-        exit 1
+        # shellcheck source=/dev/null
+        . /etc/os-release
+        echo "Detected: ${PRETTY_NAME:-unknown}"
+        echo "Codename: ${VERSION_CODENAME:-unknown}  Version: ${VERSION_ID:-unknown}"
+
+        # Soft check – warn on non-Debian / non-Raspbian but continue
+        case "${ID:-}" in
+            raspbian|debian|ubuntu)
+                ;;
+            *)
+                echo "WARNING: Unrecognised distribution (ID=${ID:-unknown}). Continuing anyway."
+                ;;
+        esac
+    else
+        echo "WARNING: /etc/os-release not found. Continuing."
     fi
 }
 
-# install manager enables the Network Manager but does not start until reboot.   
+# ---------------------------------------------------------------------------
+install_network_manager() {
+    echo "Updating package lists..."
+    apt-get update -y
 
-install_network_manager () {
-    echo "Updating Raspberry pi package list..."
-    apt-get -y update
-
-    echo "Downloading and installing NetworkManager..."
+    echo "Installing NetworkManager (and related tools)..."
     apt-get install -y network-manager
-    
-    echo "enabling Network Manager"
-    systemctl enable NetworkManager
-    echo "disabling dhcpcd..."
-    systemctl disable dhcpcd
 
-    # sleeping for 30 seconds
-    #echo "Sleeping 30 seconds to push process into background"
-    #echo " and allow wifi to drop: use ctrl+z (get job#), bg %job#, disown %job#"
-    #/bin/sleep 30
+    echo "Enabling NetworkManager..."
+    systemctl enable NetworkManager || true
 
-    #echo "Stopping dhcpcd..."
-    #systemctl stop dhcpcd
-    
-    #echo "starting Network Manager"
-    #systemctl start NetworkManager
-    #echo " sleeping 15 seconds to allow Network Manager to collect SSID"
-    #/bin/sleep 15
-    #echo "now add the wifi command"
-    #nmcli dev wifi connect SSID password "SSID password"
-    
-    # logging into 
+    # On Bullseye dhcpcd is the default; on Bookworm+ it is usually not used.
+    # Only disable it if the service exists.
+    if systemctl list-unit-files | grep -q '^dhcpcd.service'; then
+        echo "Disabling legacy dhcpcd service (if present)..."
+        systemctl disable dhcpcd || true
+        systemctl stop dhcpcd || true
+    else
+        echo "dhcpcd service not present (normal on Bookworm/Trixie)."
+    fi
 
-    #echo "Installing NetworkManager..."
-    #apt-get install -y network-manager
-    #apt-get clean
+    # dnsmasq is required for the captive-portal DHCP/DNS redirect.
+    # Install the package but prevent the system service from starting,
+    # because our Python code launches its own controlled instance.
+    echo "Installing dnsmasq..."
+    apt-get install -y dnsmasq || apt-get install -y dnsmasq-base
+    systemctl disable --now dnsmasq 2>/dev/null || true
+    systemctl mask dnsmasq 2>/dev/null || true
+
+    # Python D-Bus bindings needed by python-networkmanager
+    echo "Installing Python D-Bus support..."
+    apt-get install -y python3-dbus python3-gi || true
 }
 
-# This only works on Linux raspberry 11 (bullseye) 
-check_os_version
+# ---------------------------------------------------------------------------
+install_python_venv() {
+    # Save path to this script
+    TOPDIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+    TOPDIR+="/.."
+    cd "$TOPDIR"
 
-# Confirm the user wants to install...
-#read -r -p "Do you want to install? [y/N]: " response
-#response=${response,,}  # convert to lowercase
-#if [[ ! $response =~ ^(yes|y)$ ]]; then
-#    exit 0
-#fi
+    echo "Installing python3-pip, python3-venv, and python3-networkmanager..."
+    # python3-networkmanager from Debian has the Bookworm/Trixie patches
+    # (missing ipv4.dns key, loopback device type, etc.) that the raw
+    # pip 2.2 package does not.
+    apt-get install -y python3-pip python3-venv python3-networkmanager
 
-# Update packages and install
-install_network_manager
+    echo "Checking python3 and pip3..."
+    command -v python3 >/dev/null || { echo "ERROR: python3 missing"; exit 1; }
+    command -v pip3 >/dev/null || { echo "ERROR: pip3 missing"; exit 1; }
 
-# Save the path to THIS script (before we go changing dirs)
-# need to run script from the Script Directory
-TOPDIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-# The top of our source tree is the parent of this scripts dir
-TOPDIR+=/..
-cd $TOPDIR
+    # Remove any existing virtual environment
+    rm -rf "$TOPDIR/venv"
 
-# Installing pip3 and venv..  Raspberry lite does not have them
-echo "Installing python3-pip ... pip3 required"
-apt-get install -y python3-pip
-echo "Installing python3-venv ... vend required" 
-apt-get install -y python3-venv
+    # Create venv with system-site-packages so the patched system
+    # NetworkManager bindings (and dbus/gi) are visible.
+    echo "Creating Python virtual environment (with system site packages)..."
+    python3 -m venv --system-site-packages "$TOPDIR/venv"
 
-# Check if python3 and pip installed correctly
-echo "Checking that python3 and pip are installed..."
-INSTALL_PATH=`which python3`
-if [[ ! -f "$INSTALL_PATH" ]]; then
-    echo "ERROR: python3 is not installed."
-    exit 1
-fi
-INSTALL_PATH=`which pip3`
-if [[ ! -f "$INSTALL_PATH" ]]; then
-    echo "ERROR: pip3 is not installed."
-    exit 1
-fi
+    # shellcheck source=/dev/null
+    source "$TOPDIR/venv/bin/activate"
 
-# Remove any existing virtual environment
-rm -fr $TOPDIR/venv
+    # Do NOT pip-install python-networkmanager — the Debian package is the
+    # patched one. requirements.txt is kept for documentation only.
+    echo "Using system python3-networkmanager (patched for modern NetworkManager)."
 
-# Create a virtual environment (venv)
-echo "Creating a python virtual environment..."
-python3 -m venv $TOPDIR/venv
-
-# Only install python modules on Linux (they are OS specific).
-if [[ "$OSTYPE" == "linux"* ]]; then
-    # Use the venv
-    source $TOPDIR/venv/bin/activate
-
-    # Install the python modules our app uses into our venv
-    echo "Installing python modules..."
-    pip3 install -r $TOPDIR/config/requirements.txt
-
-    # Deactivate the venv
     deactivate
-fi
 
-echo "crontab replacement"
+    # Bookworm's python3-networkmanager (2.2-2) still lacks NM_DEVICE_TYPE_LOOPBACK.
+    # GetDevices() then crashes with KeyError on dbus.UInt32(32). Apply the fix if needed.
+    patch_networkmanager_loopback
 
-# Define the filename
-tmpfile='tempfile.txt'
+    echo "Python environment ready."
+}
 
-#echo $TOPDIR
+# ---------------------------------------------------------------------------
+# Ensure NetworkManager.py understands device type 32 (loopback).
+# Idempotent: does nothing if the constant is already present.
+patch_networkmanager_loopback() {
+    local nm_py=""
+    for candidate in \
+        /usr/lib/python3/dist-packages/NetworkManager.py \
+        /usr/lib/python3/dist-packages/NetworkManager/__init__.py
+    do
+        if [[ -f "$candidate" ]]; then
+            nm_py="$candidate"
+            break
+        fi
+    done
 
-# read the current crontab (run in sudo mode)
-crontab -l > $tmpfile
+    if [[ -z "$nm_py" ]]; then
+        echo "WARNING: Could not find system NetworkManager.py to patch."
+        return 0
+    fi
 
-# test if the crontab does not already have run.sh script 
-# if the install script was performed twice, the crontab may already have the script installed. 
-cat $tmpfile | grep run.sh
+    if grep -q 'NM_DEVICE_TYPE_LOOPBACK' "$nm_py"; then
+        echo "NetworkManager.py already has loopback device support."
+        return 0
+    fi
 
-if [[ $? == 1 ]]; then
-    echo "updating the crontab with this line:"
-    # create the string
-    String='@reboot sleep 15 && '
-    String+=$TOPDIR
-    String+='/scripts/run.sh'
+    echo "Patching $nm_py for loopback device type (32)..."
 
-    # print the line
-    echo $String
+    # Add the constant after NM_DEVICE_TYPE_VRF
+    sed -i 's/NM_DEVICE_TYPE_VRF = 31/NM_DEVICE_TYPE_VRF = 31\nNM_DEVICE_TYPE_LOOPBACK = 32/' "$nm_py"
 
-    echo $String >> $tmpfile
- 
-    crontab $tmpfile
-else
-    echo "crontab already updated"
-fi
+    # Map it in device_class so GetDevices() does not crash
+    sed -i 's/NM_DEVICE_TYPE_VRF: Vrf,/NM_DEVICE_TYPE_VRF: Vrf,\n        NM_DEVICE_TYPE_LOOPBACK: Generic,/' "$nm_py"
 
-rm  $tmpfile
+    echo "Loopback patch applied."
+}
 
-echo "Done. Reboot and use wifi-connect-headless-rpi to attach to local wifi"
-echo "Look for SSID Rpi-"$(hostname)" on local wifi rounter" 
+# ---------------------------------------------------------------------------
+install_crontab() {
+    TOPDIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+    TOPDIR+="/.."
 
+    tmpfile=$(mktemp)
 
+    # Read current crontab (may be empty)
+    crontab -l > "$tmpfile" 2>/dev/null || true
 
+    if ! grep -q 'scripts/run.sh' "$tmpfile"; then
+        echo "Adding @reboot entry to crontab..."
+        # Give the system a few seconds after boot for NetworkManager to settle
+        echo "@reboot sleep 15 && $TOPDIR/scripts/run.sh" >> "$tmpfile"
+        crontab "$tmpfile"
+        echo "Crontab updated."
+    else
+        echo "Crontab already contains run.sh entry."
+    fi
 
+    rm -f "$tmpfile"
+}
 
+# ---------------------------------------------------------------------------
+# Main
+check_os
+install_network_manager
+install_python_venv
+install_crontab
+
+echo ""
+echo "Done."
+echo "Reboot the Raspberry Pi. After reboot look for the Wi-Fi network:"
+echo "  Rpi-$(hostname)"
+echo "Connect to it and the captive portal should appear (default IP 192.168.42.1)."
+echo ""
+echo "Manual run (if already connected):  sudo ./scripts/run.sh"
+echo "Force delete existing Wi-Fi first:  sudo ./scripts/run.sh -d"

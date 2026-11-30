@@ -189,8 +189,10 @@ def connect_to_AP(conn_type=None, conn_name=GENERIC_CONNECTION_NAME, \
         return False
 
     try:
-        # This is the hotspot that we turn on, on the RPI so we can show our
-        # captured portal to let the user select an AP and provide credentials.
+        # Open AP used for the captive portal.
+        # ipv4.method=manual + external dnsmasq is intentional (captive-portal
+        # redirect). Avoid the legacy 'addresses' field and ipv6 auto, which
+        # can cause activation problems on NetworkManager in Bookworm/Trixie.
         hotspot_dict = {
             '802-11-wireless': {'band': 'bg',
                                 'mode': 'ap',
@@ -200,11 +202,10 @@ def connect_to_AP(conn_type=None, conn_name=GENERIC_CONNECTION_NAME, \
                            'interface-name': 'wlan0',
                            'type': '802-11-wireless',
                            'uuid': str(uuid.uuid4())},
-            'ipv4': {'address-data': 
+            'ipv4': {'address-data':
                         [{'address': '192.168.42.1', 'prefix': 24}],
-                     'addresses': [['192.168.42.1', 24, '0.0.0.0']],
                      'method': 'manual'},
-            'ipv6': {'method': 'auto'}
+            'ipv6': {'method': 'ignore'}
         }
 
 #debugrob: is this realy a generic ENTERPRISE config, need another?
