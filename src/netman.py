@@ -391,8 +391,8 @@ def connect_to_AP(conn_type=None, conn_name=GENERIC_CONNECTION_NAME, \
             print('Waiting for hotspot to become active...')
             poll_for = 20
         else:
-            print('Waiting up to 10 seconds for the connection to come up...')
-            poll_for = 10
+            print('Waiting up to 25 seconds for the connection to come up...')
+            poll_for = 25
 
         loop_count = 0
         while loop_count < poll_for:
@@ -433,7 +433,6 @@ def connect_to_AP(conn_type=None, conn_name=GENERIC_CONNECTION_NAME, \
 
     print(f'Connection {conn_name} failed.')
     return False
-
 
 
 
