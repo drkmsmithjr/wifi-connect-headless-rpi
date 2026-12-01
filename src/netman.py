@@ -337,8 +337,10 @@ def connect_to_AP(conn_type=None, conn_name=GENERIC_CONNECTION_NAME, \
                 subprocess.call(['killall', 'wpa_supplicant'])
                 time.sleep(1)
                 print('Reloading brcmfmac...')
-                rc = subprocess.call(['modprobe', '-r', 'brcmfmac_wcc', 'brcmfmac'])
-                print(f'  modprobe -r brcmfmac_wcc brcmfmac returned {rc}')
+                # Zero 2 W holds the driver with brcmfmac_wcc; Zero W uses
+                # brcmfmac_cyw. Unload both so either board can reload.
+                rc = subprocess.call(['modprobe', '-r', 'brcmfmac_wcc', 'brcmfmac_cyw', 'brcmfmac'])
+                print(f'  modprobe -r brcmfmac_wcc brcmfmac_cyw brcmfmac returned {rc}')
                 time.sleep(2)
                 rc = subprocess.call(['modprobe', 'brcmfmac'])
                 print(f'  modprobe brcmfmac returned {rc}')
