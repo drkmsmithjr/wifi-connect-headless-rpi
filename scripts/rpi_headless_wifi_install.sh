@@ -6,6 +6,10 @@
 
 set -e
 
+# Absolute path to the directory holding this script. Captured up front
+# because the functions below cd around, which breaks a relative $0.
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+
 echo "wifi-connect-headless-rpi installer"
 echo "Supports Raspberry Pi OS Bullseye / Bookworm / Trixie (and later)."
 
@@ -71,9 +75,8 @@ install_network_manager() {
 
 # ---------------------------------------------------------------------------
 install_python_venv() {
-    # Save path to this script
-    TOPDIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-    TOPDIR+="/.."
+    # The top of the source tree is the parent of the scripts dir
+    TOPDIR="$( cd "$SCRIPT_DIR/.." && pwd )"
     cd "$TOPDIR"
 
     echo "Installing python3-pip, python3-venv, and python3-networkmanager..."
@@ -148,8 +151,7 @@ patch_networkmanager_loopback() {
 
 # ---------------------------------------------------------------------------
 install_crontab() {
-    TOPDIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-    TOPDIR+="/.."
+    TOPDIR="$( cd "$SCRIPT_DIR/.." && pwd )"
 
     tmpfile=$(mktemp)
 
