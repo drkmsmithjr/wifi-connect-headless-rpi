@@ -3,7 +3,7 @@
 import os, getopt, sys, json, atexit, socket, time, threading
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from socketserver import ThreadingMixIn
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlparse
 from io import BytesIO
 
 # Local modules
@@ -19,6 +19,15 @@ UI_PATH = '../ui'
 skip_wait = threading.Event()
 # Print the submitted password and extra connect details when True.
 debug_mode = False
+
+# How long the hotspot stays up after a client connection made on a separate
+# adapter succeeds, so the user can read the result (or press "Close hotspot").
+SUCCESS_HOLD_SECONDS = 30
+
+# Progress of a connection made on a client adapter other than the hotspot
+# adapter, polled by the UI via /status.
+#   state: idle | connecting | connected | failed
+connect_status = {'state': 'idle', 'ip': '', 'ssid': ''}
 
 
 #------------------------------------------------------------------------------
@@ -42,7 +51,9 @@ class MyHTTPServer(ThreadingMixIn, HTTPServer):
 # A custom http request handler class factory.
 # Handle the GET and POST requests from the UI form and JS.
 # The class factory allows us to pass custom arguments to the handler.
-def RequestHandlerClassFactory(address, ssids, rcode):
+# scan_cache is a dict {adapter MAC: list of SSID dicts}; it is shared by all
+# handler instances.
+def RequestHandlerClassFactory(address, scan_cache, rcode):
 
     class MyHTTPReqHandler(SimpleHTTPRequestHandler):
 
@@ -50,7 +61,7 @@ def RequestHandlerClassFactory(address, ssids, rcode):
             # We must set our custom class properties first, since __init__() of
             # our super class will call do_GET().
             self.address = address
-            self.ssids = ssids
+            self.scan_cache = scan_cache
             self.rcode = rcode
             super(MyHTTPReqHandler, self).__init__(*args, **kwargs)
 
@@ -105,12 +116,50 @@ def RequestHandlerClassFactory(address, ssids, rcode):
                 self.wfile.write(response.getvalue())
                 return
 
-            # Handle a REST API request to return the list of SSIDs
-            if '/networks' == self.path:
+            # Handle a REST API request to return the list of Wi-Fi adapters.
+            if '/interfaces' == self.path:
+                self.send_response(200)
+                self.end_headers()
+                devices = netman.describe_wifi_devices()
+                # Default selection: first adapter that is not the hotspot one.
+                default = ''
+                for d in devices:
+                    if not d['is_ap']:
+                        default = d['mac']
+                        break
+                if not default and devices:
+                    default = devices[0]['mac']
+                body = json.dumps({'devices': devices, 'default': default})
+                print(f'GET {self.path} returning: {body}')
+                self.wfile.write(body.encode('utf-8'))
+                return
+
+            # Progress of a connection on a separate client adapter.
+            if '/status' == urlparse(self.path).path:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(connect_status).encode('utf-8'))
+                return
+
+            # Handle a REST API request to return the list of SSIDs.
+            # Optional ?iface=<adapter MAC> selects the adapter to list.
+            if '/networks' == urlparse(self.path).path:
                 self.send_response(200)
                 self.end_headers()
                 response = BytesIO()
-                ssids = self.ssids # passed in to the class factory
+                query = parse_qs(urlparse(self.path).query)
+                req_mac = query.get('iface', [''])[0].upper()
+                ap_mac = netman.AP_MAC or ''
+                if not req_mac:
+                    req_mac = ap_mac
+                if req_mac == ap_mac:
+                    # The hotspot adapter cannot scan while it runs the
+                    # hotspot; use the list taken before it started.
+                    ssids = self.scan_cache.get(req_mac, [])
+                else:
+                    ssids = netman.get_list_of_access_points(
+                            req_mac, rescan_if_empty=True)
+                    self.scan_cache[req_mac] = ssids
                 """ map whatever we get from net man to our constants:
                 Security:
                     NONE         
@@ -179,7 +228,13 @@ def RequestHandlerClassFactory(address, ssids, rcode):
             if FORM_HIDDEN_SSID in fields: 
                 conn_type = netman.CONN_TYPE_SEC_PASSWORD # Assumption...
 
-            for s in self.ssids:
+            # Which adapter should make the connection? (MAC from the UI;
+            # default is the hotspot adapter.)
+            ap_mac = netman.AP_MAC or ''
+            client_mac = fields.get('iface', [''])[0].upper() or ap_mac
+            separate_adapter = client_mac != ap_mac
+
+            for s in self.scan_cache.get(client_mac, []):
                 if FORM_SSID in s and ssid == s[FORM_SSID]:
                     if s['security'] == "ENTERPRISE":
                         conn_type = netman.CONN_TYPE_SEC_ENTERPRISE
@@ -190,11 +245,37 @@ def RequestHandlerClassFactory(address, ssids, rcode):
                         conn_type = netman.CONN_TYPE_SEC_PASSWORD
                     break
 
-            # Reply immediately so the page can show the countdown.
-            # Keep the hotspot up for up to 20 seconds (or until /skip).
             response.write(b'OK\n')
             self.wfile.write(response.getvalue())
             skip_wait.clear()
+
+            if separate_adapter:
+                # The client adapter is not the one running the hotspot, so
+                # the hotspot (and this page) stay up while we connect and
+                # the UI polls /status for the result.
+                connect_status.update(state='connecting', ip='', ssid=ssid)
+                print(f'Connecting to {ssid!r} on adapter {client_mac} '
+                      f'(hotspot stays up)...')
+                success = netman.connect_to_AP(conn_type=conn_type, ssid=ssid, \
+                        username=username, password=password, \
+                        client_mac=client_mac)
+                if not success:
+                    print('Connection failed; hotspot is still up for a retry.')
+                    connect_status.update(state='failed')
+                    return
+
+                connect_status.update(state='connected',
+                                      ip=netman.get_device_ip(client_mac))
+                print(f'Connected! Holding hotspot up to '
+                      f'{SUCCESS_HOLD_SECONDS} seconds (or until Close hotspot)...')
+                skip_wait.wait(SUCCESS_HOLD_SECONDS)
+                dnsmasq.stop()
+                netman.stop_hotspot()
+                print('Exiting app.')
+                os._exit(0)
+
+            # Same adapter as the hotspot: the page shows a countdown.
+            # Keep the hotspot up for up to 20 seconds (or until /skip).
             print('Holding hotspot for up to 20 seconds (or until Switch now)...')
             for _ in range(20):
                 if skip_wait.wait(1):
@@ -206,7 +287,8 @@ def RequestHandlerClassFactory(address, ssids, rcode):
 
             # Connect to the user's selected AP
             success = netman.connect_to_AP(conn_type=conn_type, ssid=ssid, \
-                    username=username, password=password)
+                    username=username, password=password, \
+                    client_mac=client_mac)
 
             # Handle success or failure of the new connection
             if success:
@@ -217,7 +299,8 @@ def RequestHandlerClassFactory(address, ssids, rcode):
                 print(f'Connection failed, restarting the hotspot.')
 
                 # Update the list of SSIDs since we are not connected
-                self.ssids = netman.get_list_of_access_points()
+                self.scan_cache[ap_mac] = \
+                        netman.get_list_of_access_points(ap_mac)
 
                 # Start the hotspot again
                 netman.start_hotspot() 
@@ -227,7 +310,7 @@ def RequestHandlerClassFactory(address, ssids, rcode):
 
 #------------------------------------------------------------------------------
 # Create the hotspot, start dnsmasq, start the HTTP server.
-def main(address, port, ui_path, rcode, delete_connections):
+def main(address, port, ui_path, rcode, delete_connections, ap_adapter=None):
 
     # See if caller wants to delete all existing connections first
     if delete_connections:
@@ -242,7 +325,15 @@ def main(address, port, ui_path, rcode, delete_connections):
     # Must do this AFTER deleting any existing connections (above),
     # and BEFORE starting our hotspot (or the hotspot will be the only thing
     # in the list).
-    ssids = netman.get_list_of_access_points()
+    # Decide which adapter hosts the hotspot (the others can be used as the
+    # client adapter from the UI).
+    if netman.select_ap_device(ap_adapter) is None:
+        sys.exit(1)
+    ap_mac = netman.AP_MAC
+
+    # This list is for the hotspot adapter only; it cannot scan once it runs
+    # the hotspot. Other adapters are scanned live when the UI asks.
+    scan_cache = {ap_mac: netman.get_list_of_access_points(ap_mac)}
 
     # Start the hotspot
     if not netman.start_hotspot():
@@ -251,7 +342,7 @@ def main(address, port, ui_path, rcode, delete_connections):
 
     # Start dnsmasq (to advertise us as a router so captured portal pops up
     # on the users machine to vend our UI in our http server)
-    dnsmasq.start()
+    dnsmasq.start(netman.get_ap_interface())
 
     # Find the ui directory which is up one from where this file is located.
     web_dir = os.path.join(os.path.dirname(__file__), ui_path)
@@ -265,7 +356,7 @@ def main(address, port, ui_path, rcode, delete_connections):
     server_address = (address, port)
 
     # Custom request handler class (so we can pass in our own args)
-    MyRequestHandlerClass = RequestHandlerClassFactory(address, ssids, rcode)
+    MyRequestHandlerClass = RequestHandlerClassFactory(address, scan_cache, rcode)
 
     # Start an HTTP server to serve the content in the ui dir and handle the 
     # POST request in the handler class.
@@ -298,6 +389,7 @@ if __name__ == "__main__":
     ui_path = UI_PATH
     delete_connections = False
     rcode = ''
+    ap_adapter = None
 
     usage = ''\
 f'Command line args: \n'\
@@ -306,11 +398,13 @@ f'  -p <HTTP server port>        Default: {port} \n'\
 f'  -u <UI directory to serve>   Default: "{ui_path}" \n'\
 f'  -d Delete Connections First  Default: {delete_connections} \n'\
 f'  -r Device Registration Code  Default: "" \n'\
+f'  -i <hotspot adapter>         Interface name or MAC of the adapter that hosts \n'\
+f'                               the hotspot. Default: the onboard (brcmfmac) adapter \n'\
 f'  --debug                      Print submitted Wi-Fi password and extra connect logs \n'\
 f'  -h Show help.\n'
 
     try:
-        opts, args = getopt.getopt(sys.argv[1:], "a:p:u:r:dh", ["debug"])
+        opts, args = getopt.getopt(sys.argv[1:], "a:p:u:r:i:dh", ["debug"])
     except getopt.GetoptError:
         print(usage)
         sys.exit(2)
@@ -329,6 +423,9 @@ f'  -h Show help.\n'
         elif opt in ("-r"):
             rcode = arg
 
+        elif opt in ("-i"):
+            ap_adapter = arg
+
         elif opt in ("-a"):
             address = arg
 
@@ -344,6 +441,7 @@ f'  -h Show help.\n'
     print(f'Device registration code={rcode}')
     print(f'Delete Connections={delete_connections}')
     print(f'Debug={debug_mode}')
-    main(address, port, ui_path, rcode, delete_connections)
+    print(f'Hotspot adapter={ap_adapter or "(auto)"}')
+    main(address, port, ui_path, rcode, delete_connections, ap_adapter)
 
 

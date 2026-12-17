@@ -10,6 +10,8 @@ If you missed it, this is how you [install the application](INSTALL.md).
 
    **Warning:** `-d` permanently deletes all saved Wi-Fi profiles. Use only if you are ready to lose the current SSH session and reconnect via the portal (or recover via the SD card).
 
+   **Two Wi-Fi adapters (for example onboard + USB):** by default the onboard (brcmfmac) adapter hosts the hotspot. Use `-i <interface or MAC>` to pick a different one, e.g. `sudo ./scripts/run.sh -i wlan1` or `-i AA:BB:CC:DD:EE:FF`. When more than one adapter is present, the captive portal shows a **Wi-Fi Adapter** dropdown for choosing the adapter that joins your network. If you pick an adapter other than the hotspot one, the hotspot stays up while it connects, the page shows the result (and IP address), and the hotspot closes about 30 seconds after success. The saved connection is bound to that adapter by MAC address, so it keeps using it after a reboot.
+
 4. Look for the `Rpi-<hostname>` hotspot on your phone or laptop. You may have to turn Wi-Fi off and on again to see it. Connect to it (open network).
 5. The captive portal should appear, or open `http://192.168.42.1`.
 6. Select one of the available Wi-Fi networks, fill in the required security fields and click Connect.

@@ -13,7 +13,7 @@ def stop():
     time.sleep(0.5)
 
 
-def start():
+def start(interface=DEFAULT_INTERFACE):
     # first kill any existing dnsmasq
     stop()
 
@@ -23,7 +23,7 @@ def start():
     args.append(f"--address=/#/{DEFAULT_GATEWAY}")
     args.append(f"--dhcp-range={DEFAULT_DHCP_RANGE}")
     args.append(f"--dhcp-option=option:router,{DEFAULT_GATEWAY}")
-    args.append(f"--interface={DEFAULT_INTERFACE}")
+    args.append(f"--interface={interface}")
     args.append(f"--keep-in-foreground")
     args.append(f"--bind-interfaces")
     args.append(f"--except-interface=lo")

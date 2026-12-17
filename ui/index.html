@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="css/bootstrap.min.css">
     <script src="js/jquery.min.js"></script>
     <script src="js/bootstrap.min.js"></script>
-    <script src="/js/index.js?v=3"></script>
+    <script src="/js/index.js?v=4"></script>
 
     <style>
       body {
@@ -86,6 +86,14 @@
             <p>Choose your network, enter the password, and press Connect.</p>
 
             <form class="form form-horizontal" id="connect-form" action="/connect" method="post">
+              <div class="form-group hidden" id="iface-group">
+                <label for="iface-select" class="control-label col-lg-4">Wi-Fi Adapter</label>
+                <div class="col-lg-6">
+                  <select id="iface-select" class="form-control" name="iface"></select>
+                  <span class="help-block" id="iface-help"></span>
+                </div>
+              </div>
+
               <div class="form-group">
                 <label for="ssid-select" class="control-label col-lg-4">Wi-Fi Networks</label>
                 <div class="col-lg-6">
@@ -140,6 +148,33 @@
             <p style="margin-top:16px;">
               <button type="button" id="switch-now" class="btn btn-warning">Switch now</button>
             </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="row hidden" id="adapter-status">
+        <div class="col-lg-8 col-lg-offset-1">
+          <div class="card-panel">
+            <div id="adapter-connecting">
+              <h2>Connecting your device</h2>
+              <p>The Raspberry Pi is joining <strong class="adapter-ssid"></strong> using the selected adapter. This page stays available while it connects.</p>
+              <div class="progress" style="height:22px;">
+                <div class="progress-bar progress-bar-info progress-bar-striped active" style="width:100%;">connecting...</div>
+              </div>
+            </div>
+            <div id="adapter-connected" class="hidden">
+              <h2>Connected</h2>
+              <p>The Raspberry Pi joined <strong class="adapter-ssid"></strong>.</p>
+              <p>IP address: <code id="adapter-ip">unknown</code></p>
+              <p>You can reach it by hostname: <code id="adapter-ssh">ssh pi@hostname.local</code></p>
+              <p>This hotspot will close in about 30 seconds.</p>
+              <button type="button" id="close-hotspot" class="btn btn-warning">Close hotspot now</button>
+            </div>
+            <div id="adapter-failed" class="hidden">
+              <h2>Could not connect</h2>
+              <p>The Raspberry Pi could not join <strong class="adapter-ssid"></strong>. Check the password and that the network is in range, then try again.</p>
+              <button type="button" id="try-again" class="btn btn-success">Try again</button>
+            </div>
           </div>
         </div>
       </div>
